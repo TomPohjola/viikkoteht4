@@ -1,54 +1,78 @@
-import React, { useEffect } from 'react';
+import React, { useReducer } from 'react';
 import { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, Button, TextInput, Pressable, Alert } from 'react-native';
-import { SwipeListView } from 'react-native-swipe-list-view';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Item } from './types/item';
+import { StyleSheet, Text, View, Button, TextInput } from 'react-native';
+import { List, State, Action, initailState } from './types/item';
+import SwipeList from './components/Swipelist';
 
-const STORAGE_KEY = 'TODO-ITEMS'
+const itemsReducer = (state: State, action: Action) => {
+
+  let list: List[] 
+
+  switch (action.type) {
+
+    case "ADD_ITEM":
+    if(action.payload.trim()){
+    list = [
+      ...state.list,
+      { itemname: action.payload, id: dateToString(Date.now()), done: false },
+    ];
+    return {
+      list: [...list],
+    };}
+
+    case "REMOVE_ITEM":
+    list = [...state.list.filter((item) => item.id !== action.payload)];
+    return {
+      list: [...list],
+    };  
+
+    case "DONE_ACTION":
+    list = state.list.map((item) => {
+      if (item.id === action.payload) {
+          
+          return(
+            item.done? //muutetaan taskin tila joko falseksi tai trueksi
+            { ...item, done: false } :
+            { ...item, done: true  }
+          )
+      }
+      return item;
+    });
+    return {
+      list: [...list],
+    };
+
+    default:
+      return state;
+  }
+};
+
+function dateToString(date: number)
+{
+  const dateNum: number = Date.now()
+  const dateStr: string = dateNum.toString()
+  return dateStr
+}
+
 
 export default function App () {
 
-const [items, setItems] = useState<Item[]>([]); //item lista, item tyyppinen
+const [items, dispatch] = useReducer(itemsReducer, initailState ); //tallennetaan tila itemsiin jota sitten reduceri muokkaa erilaisilla dispatch funktiolla. alustetaan initialstatella. Aiheuttaa uudelleen renderöinnin
 const [input, setInput] = useState('');
 
 const addItem = () => {
-  if (input.trim()) { // inputin tarkistus, trimmataan tyhjät pois ja katsotaan jos on merkkejä
-    setItems(prev => [
-        ...prev,
-        { id: Date.now().toString(), name: input.trim(), done: true},
-      ]);
-    setInput('');
-  }
-};
-const setDone = (id: string) => 
-{
-  const updatedArray = items.map((item) => {
-  if (item.id === id) {
-    item.done = !item.done
-  }
-  return item;
-});
-
-  setItems(updatedArray)
+dispatch({ type: 'ADD_ITEM', payload: input }); //eri dispatcit. annetaan parametrinä ennalta määritetty komento/merkkijono ja payload (tässä tapauksessa käyttäjän input tai jonkin
+                                                // listaesineen id) millä on sitten on reducerissa vastaava case. voi toteuttaa switch casen sijaan myöskin if-elsenä jos haluaa 
+setInput("")
 }
 
-useEffect(() => { (async () => {
-    try 
-    {
-      const json = await AsyncStorage.getItem(STORAGE_KEY); //heataan asyncstoragesta itemit
-      if (json) setItems(JSON.parse(json)); //asetetaan itemit, mikäli niitä on
-    } catch (e) 
-      {
-      // tänne tulisi virheenkäsittely
-      }
-    })();
-}, []); //tässä on tyhjä riippuvuustaulukko, eli tää suoritetaan kerran ekalla renderöinnillä.
+const removeItem = (id: string) => {
+dispatch({ type: 'REMOVE_ITEM', payload: id });
+}
 
-useEffect(() => {
-AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)); //riippuvuustaulukossa on items, eli tämä suoritetaan ekalla renderöinnillä + sillon kuin
-}, [items]);                                              //  itemsin arvo muuttuu (lisätään poistetaan itemi)
-
+const setDone = (id: string) => {
+dispatch({ type: 'DONE_ACTION', payload: id });
+}
 
 return (
 <View style={styles.container}>
@@ -61,45 +85,16 @@ return (
         onChangeText={setInput}
         placeholder="Lisää artikkeli"
       />
-      <Button title="Lisää" onPress={addItem} />
+      <Button title="Lisää" 
+              onPress={addItem} />
     </View>
-
-    
-    <SwipeListView
-      data={items}
-      keyExtractor={item => item.id}
-      renderItem={({ item }) => (
-
-      
-      item.done? //tsekataan onko done true vai false, ja renderöidään sen
-      <View style={styles.rowFront}>
-        <Pressable onPress= {() =>setDone(item.id)}>
-      <Text style={{textDecorationLine: 'line-through', textDecorationStyle: 'solid'}}> {item.name}</Text> 
-        </Pressable>
-      </View> : 
-
-      <View style={styles.rowFront}>
-        <Pressable onPress= {() =>setDone(item.id)}>
-        <Text>{item.name}</Text> 
-        </Pressable>
-      </View> 
-    )}
-    renderHiddenItem={({ item }) => (
-    <View style={styles.rowBack}>
-        <Button
-        title="Delete"
-        color="#d11a2a"
-        onPress={() => {
-        setItems(prev => prev.filter(i => i.id !== item.id));
-        }}
-      />
-    </View>
-    )}
-    rightOpenValue={-75}
-    disableRightSwipe
-  />
+     <SwipeList //tällä kertaa swipelist on tehty komponenttina
+      setDone={setDone}
+      removeItem={removeItem}
+      items={items.list}>
+    </SwipeList>
 </View>
-);
+)
 };
 
 const styles = StyleSheet.create({
